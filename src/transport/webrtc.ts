@@ -197,18 +197,22 @@ export class WebRtcStream {
       iceServers,
       iceTransportPolicy: relayOnly ? "relay" : "all",
     });
-    const dc = pc.createDataChannel("bootstrap");
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    const sdp = pc.localDescription?.sdp ?? offer.sdp ?? "";
-    const fp = fingerprintFromSdp(sdp);
-    if (!fp) {
+    try {
+      const dc = pc.createDataChannel("bootstrap");
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      const sdp = pc.localDescription?.sdp ?? offer.sdp ?? "";
+      const fp = fingerprintFromSdp(sdp);
+      if (!fp) {
+        throw new Error("SDP fingerprint attribute not found");
+      }
+      const stream = new WebRtcStream(pc, relayOnly, encodeEndpoint("offer", stripCandidates(sdp), relayOnly), fp);
+      stream.attachChannel(dc);
+      return stream;
+    } catch (e) {
       pc.close();
-      throw new Error("SDP fingerprint attribute not found");
+      throw e;
     }
-    const stream = new WebRtcStream(pc, relayOnly, encodeEndpoint("offer", stripCandidates(sdp), relayOnly), fp);
-    stream.attachChannel(dc);
-    return stream;
   }
 
   // Answerer side (used by the loopback test; the controller is always the offerer).
@@ -216,16 +220,21 @@ export class WebRtcStream {
     const env = decodeEndpoint(remoteEndpoint);
     const relayOnly = env.ice_policy !== "all";
     const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: "all" });
-    const ready = new Promise<RTCDataChannel>((resolve) => {
-      pc.ondatachannel = (ev) => resolve(ev.channel);
-    });
-    await pc.setRemoteDescription({ type: env.type, sdp: env.sdp });
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    const key = fingerprintFromSdp(env.sdp) ?? "";
-    const stream = new WebRtcStream(pc, relayOnly, encodeEndpoint("answer", stripCandidates(pc.localDescription?.sdp ?? ""), relayOnly), key);
-    void ready.then((dc) => stream.attachChannel(dc));
-    return stream;
+    try {
+      const ready = new Promise<RTCDataChannel>((resolve) => {
+        pc.ondatachannel = (ev) => resolve(ev.channel);
+      });
+      await pc.setRemoteDescription({ type: env.type, sdp: env.sdp });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      const key = fingerprintFromSdp(env.sdp) ?? "";
+      const stream = new WebRtcStream(pc, relayOnly, encodeEndpoint("answer", stripCandidates(pc.localDescription?.sdp ?? ""), relayOnly), key);
+      void ready.then((dc) => stream.attachChannel(dc));
+      return stream;
+    } catch (e) {
+      pc.close();
+      throw e;
+    }
   }
 
   private attachChannel(dc: RTCDataChannel): void {
@@ -378,6 +387,13 @@ export class WebRtcStream {
 
   close(): void {
     if (!this.closed) this.closed = new WebRtcClosedError("Closed");
+    if (this.suspectTimer !== null) {
+      clearTimeout(this.suspectTimer);
+      this.suspectTimer = null;
+    }
+    this.onClose = null;
+    this.onIceCandidate = null;
+    for (const r of this.openResolvers.splice(0)) r.reject(this.closed);
     try {
       this.dc?.close();
     } catch {
@@ -388,6 +404,9 @@ export class WebRtcStream {
     } catch {
       /* ignore */
     }
+    this.queue = [];
+    this.acc = [];
+    this.accLen = 0;
     this.flushWaiters();
   }
 
@@ -435,8 +454,10 @@ export class WebRtcStream {
     if (w) {
       if (w.timer) clearTimeout(w.timer);
       w.resolve(bytes);
-    } else {
+    } else if (this.queue.length < 1024) {
       this.queue.push(bytes);
+    } else {
+      this.fail(new WebRtcClosedError("WebRTC receive queue overflow"));
     }
   }
 

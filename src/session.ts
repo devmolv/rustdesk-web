@@ -3,7 +3,7 @@
 // and src/client/io_loop.rs (handle_msg_from_peer), reduced to what the Flutter
 // web shell needs for view + input.
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
-import { decompress as zstdDecompress } from "fzstd";
+import { decompressBounded, MAX_DECOMPRESSED } from "./terminal";
 import {
   ConnType,
   IceCandidateSchema,
@@ -63,6 +63,7 @@ import {
   localOptions,
   myId,
   myName,
+  myUuid,
   localOs,
   relayServerOption,
   rendezvousServer,
@@ -878,11 +879,10 @@ export class Session {
         return true;
       case "cursorData": {
         const cd = u.value;
-        let colors: Uint8Array;
-        try {
-          colors = zstdDecompress(cd.colors);
-        } catch (e) {
-          log.warn("cursor zstd decode failed", e);
+        const limit = Math.min(MAX_DECOMPRESSED, Math.max(4, (cd.width >>> 0) * (cd.height >>> 0) * 4));
+        const colors = decompressBounded(cd.colors, limit);
+        if (!colors) {
+          log.warn("cursor zstd decode failed or exceeded bounds");
           return true;
         }
         this.host.emit("cursor_data", {
@@ -1096,7 +1096,7 @@ export class Session {
       case: "auth2fa",
       value: create(Auth2FASchema, {
         code,
-        hwid: trustThisDevice ? sha256(localOptions.get("uuid") || "web") : new Uint8Array(),
+        hwid: trustThisDevice ? sha256(myUuid()) : new Uint8Array(),
       }),
     };
     if (trustThisDevice) this.peer.setOption("trust-this-device", "Y");
@@ -1115,7 +1115,7 @@ export class Session {
       option: this.loginOptionMessage(),
       sessionId: this.sessionId,
       version: VERSION,
-      hwid: this.peer.getOption("trust-this-device") === "Y" ? sha256(localOptions.get("uuid") || "web") : new Uint8Array(),
+      hwid: this.peer.getOption("trust-this-device") === "Y" ? sha256(myUuid()) : new Uint8Array(),
     });
     if (this.isTerminal) {
       // client.rs create_login_msg: os_login is always present for TERMINAL

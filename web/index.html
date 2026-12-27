@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
   <!--
     Replaced by flutter build --base-href. Must start and end with "/".
@@ -8,7 +8,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="RustDesk remote desktop in the browser.">
 
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -31,16 +31,22 @@
   <script src="js/rustdesk-web-core.js"></script>
   <style>
     html, body { margin: 0; padding: 0; height: 100%; background: #f7f7f7; }
-    .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-    .loader { width: 64px; height: 64px; border: 6px solid #e0e0e0; border-top-color: #024eff; border-radius: 50%; animation: spin 1s linear infinite; }
+    .loading { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center; font: 14px sans-serif; color: #334155; }
+    .loader { width: 56px; height: 56px; border: 5px solid #cbd5e1; border-top-color: #024eff; border-radius: 50%; animation: spin 1s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    #rd-back { position: fixed; left: 8px; top: 8px; z-index: 20; font: 12px/1.2 sans-serif; color: #1e293b; background: rgba(255,255,255,0.92); border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; text-decoration: none; }
+    #rd-back:hover, #rd-back:focus-visible { background: #fff; text-decoration: underline; outline: 2px solid #1f64b8; outline-offset: 2px; }
     /* AGPL-3.0 section 13: offer the source of the version being served. */
-    #rd-source { position: fixed; left: 6px; bottom: 4px; z-index: 10; font: 11px sans-serif; color: #888; opacity: .7; text-decoration: none; }
-    #rd-source:hover { opacity: 1; text-decoration: underline; }
+    #rd-source { position: fixed; left: 8px; bottom: 8px; z-index: 20; font: 11px/1.2 sans-serif; color: #334155; background: rgba(255,255,255,0.9); padding: 6px 10px; border-radius: 4px; text-decoration: none; }
+    #rd-source:hover, #rd-source:focus-visible { color: #0f172a; text-decoration: underline; outline: 2px solid #1f64b8; outline-offset: 2px; }
   </style>
 </head>
 <body>
-  <div class="loading"><div class="loader"></div></div>
+  <a id="rd-back" href="/">← В консоль</a>
+  <div class="loading" role="status" aria-live="polite">
+    <div class="loader"></div>
+    <div id="rd-load-msg">Загрузка веб-клиента…</div>
+  </div>
   <!-- __RD_SOURCE_URL__ is replaced with the exact commit by the release build. -->
   <a id="rd-source" href="__RD_SOURCE_URL__" target="_blank" rel="noopener">Source (AGPL-3.0)</a>
   <script src="flutter_bootstrap.js" async></script>

@@ -4,7 +4,7 @@
 //   outbound: navigator.clipboard.readText() polling (no change events exist in
 //             browsers) -> Message.multi_clipboards (or Clipboard for old peers)
 import { create } from "@bufbuild/protobuf";
-import { decompress as zstdDecompress } from "fzstd";
+import { decompressBounded } from "./terminal";
 import {
   type Clipboard,
   ClipboardFormat,
@@ -36,12 +36,12 @@ export function textFromClipboards(cbs: Clipboard[]): string | null {
   if (!cb) return null;
   let bytes: Uint8Array = cb.content;
   if (cb.compress) {
-    try {
-      bytes = zstdDecompress(bytes);
-    } catch (e) {
-      log.warn("clipboard zstd decode failed", e);
+    const out = decompressBounded(bytes);
+    if (!out) {
+      log.warn("clipboard zstd decode failed or exceeded limit");
       return null;
     }
+    bytes = out;
   }
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);

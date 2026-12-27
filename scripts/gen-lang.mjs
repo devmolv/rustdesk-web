@@ -17,6 +17,8 @@ for (const lang of LANGS) {
   const out = {};
   let m;
   while ((m = re.exec(text))) out[unescape(m[1])] = unescape(m[2]);
+  const count = Object.keys(out).length;
+  if (count === 0) throw new Error(`No language entries parsed for ${lang}`);
   writeFileSync(resolve(root, "src", "proto", `lang_${lang}.json`), JSON.stringify(out, null, 1) + "\n");
-  console.log(`lang_${lang}.json: ${Object.keys(out).length} entries`);
+  console.log(`lang_${lang}.json: ${count} entries`);
 }

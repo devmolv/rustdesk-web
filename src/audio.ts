@@ -135,7 +135,7 @@ export class AudioPlayer {
   // AudioHandler::handle_frame
   handleFrame(packet: Uint8Array): void {
     const d = this.decoder;
-    if (!d || this.closed || this.muted || d.state !== "configured" || packet.length === 0) return;
+    if (!d || this.closed || this.muted || d.state !== "configured" || packet.length === 0 || packet.length > 4096) return;
     // Opus packets are self-contained; timestamps only need to grow.
     const chunk = new EncodedAudioChunk({ type: "key", timestamp: this.timestampUs, data: packet });
     this.timestampUs += 10_000;

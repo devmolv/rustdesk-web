@@ -11,9 +11,9 @@ ROOT=$PWD
 BASE_HREF=${BASE_HREF:-/web/}
 REF=$(tr -d '[:space:]' < RUSTDESK_REF)
 COMMIT=$(git rev-parse HEAD)
-if [ -z "${SOURCE_URL:-}" ] && ! git diff --quiet HEAD --; then
+if [ -z "${SOURCE_URL:-}" ] && [ -n "$(git status --porcelain)" ]; then
   # The page must link to the exact source it was built from (AGPL-3.0 s.13)
-  echo "uncommitted changes: commit them or set SOURCE_URL explicitly" >&2
+  echo "uncommitted or untracked changes: commit them or set SOURCE_URL explicitly" >&2
   exit 1
 fi
 SOURCE_URL=${SOURCE_URL:-https://github.com/temandroid/rustdesk-web/tree/$COMMIT}
@@ -77,6 +77,6 @@ curl -fsSL -o fonts/RobotoMono-Regular.ttf "$ROBOTO_MONO_URL"
 echo "$ROBOTO_MONO_SHA256  fonts/RobotoMono-Regular.ttf" | sha256sum -c -
 cp "$ROOT/fonts/ROBOTO-MONO-OFL.txt" fonts/
 printf '{"commit":"%s","rustdesk":"%s","baseHref":"%s"}\n' "$COMMIT" "$REF" "$BASE_HREF" > build-info.json
-tar -czf "$ROOT/rustdesk-web.tar.gz" .
+tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner -cf - . | gzip -n > "$ROOT/rustdesk-web.tar.gz"
 cd "$ROOT"
 sha256sum rustdesk-web.tar.gz | tee rustdesk-web.tar.gz.sha256

@@ -138,6 +138,7 @@ export class VideoPipeline {
   private decoders = new Map<number, DisplayDecoder>();
   private fpsCount = new Map<number, number>();
   private warnedCrop = new Set<number>();
+  private lastKeyframeReq = new Map<number, number>();
   private closed = false;
 
   constructor(private readonly sink: VideoSink) {}
@@ -163,10 +164,15 @@ export class VideoPipeline {
     for (const f of c.frames.frames) {
       if (!d.gotKey) {
         if (!f.key) {
-          this.sink.requestKeyframe(display);
+          this.requestKeyframeThrottled(display);
           continue;
         }
         d.gotKey = true;
+      }
+      if (d.decoder.decodeQueueSize > 8 && !f.key) {
+        d.gotKey = false;
+        this.requestKeyframeThrottled(display);
+        continue;
       }
       const chunk = new EncodedVideoChunk({
         type: f.key ? "key" : "delta",
@@ -199,6 +205,14 @@ export class VideoPipeline {
     return out;
   }
 
+  private requestKeyframeThrottled(display: number): void {
+    const nowMs = Date.now();
+    if (nowMs - (this.lastKeyframeReq.get(display) ?? 0) > 500) {
+      this.lastKeyframeReq.set(display, nowMs);
+      this.sink.requestKeyframe(display);
+    }
+  }
+
   private createDecoder(display: number, codec: CodecName): DisplayDecoder | null {
     if (!hasWebCodecs()) {
       this.sink.onDecoderError(display, codec, new Error("WebCodecs unavailable"));
@@ -219,6 +233,11 @@ export class VideoPipeline {
     try {
       decoder.configure({ ...CONFIGS[codec], optimizeForLatency: true });
     } catch (e) {
+      try {
+        decoder.close();
+      } catch {
+        /* ignore */
+      }
       this.sink.onDecoderError(display, codec, e);
       return null;
     }

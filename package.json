@@ -1,6 +1,6 @@
 {
   "name": "rustdesk-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Open TypeScript viewer core for the RustDesk Flutter web shell (relay-only MVP)",
   "license": "AGPL-3.0-only",

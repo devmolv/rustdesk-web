@@ -310,12 +310,14 @@ function setByNameImpl(name: string, arg: unknown): string {
     }
     case "send_local_files": {
       const a = parseJson(arg);
-      const file = pickedFiles[num(a["handle_index"])];
+      const handleIdx = num(a["handle_index"]);
+      const file = pickedFiles.get(handleIdx);
       const current = ft();
       if (!current || !file) {
         log.warn("send_local_files: unknown handle", arg);
         return "";
       }
+      pickedFiles.delete(handleIdx);
       current.fileTransfer.startUpload(num(a["id"]), file, str(a["to"]));
       return "";
     }
@@ -506,9 +508,11 @@ function setByNameImpl(name: string, arg: unknown): string {
         return "";
       }
       const a = parseJson(arg);
-      const url = str(a["url"]);
-      if (url) {
-        doc.body.style.cursor = `url(${url}) ${str(a["hotx"]) || 0} ${str(a["hoty"]) || 0}, auto`;
+      const url = str(a["url"]).trim();
+      if (isSafeCursorUrl(url)) {
+        doc.body.style.cursor = `url("${url}") ${num(a["hotx"])} ${num(a["hoty"])}, auto`;
+      } else {
+        doc.body.style.cursor = "auto";
       }
       return "";
     }
@@ -555,14 +559,21 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-// Browser files chosen for upload, addressed by index from Dart
+// Browser files chosen for upload, addressed by monotonic id from Dart
 // (`selected_files` event -> `send_local_files` with handle_index).
-const pickedFiles: File[] = [];
+const pickedFiles = new Map<number, File>();
+let nextPickId = 1;
+const MAX_PICKED_FILES = 500;
 let pickBatch = 0;
 
 function selectFiles(isFolder: boolean): void {
   const doc = globalThis.document;
   if (!doc) return;
+  while (pickedFiles.size >= MAX_PICKED_FILES) {
+    const oldest = pickedFiles.keys().next().value;
+    if (oldest === undefined) break;
+    pickedFiles.delete(oldest);
+  }
   const input = doc.createElement("input");
   input.type = "file";
   input.multiple = true;
@@ -575,7 +586,8 @@ function selectFiles(isFolder: boolean): void {
     const batchId = ++pickBatch;
     for (const f of files) {
       const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
-      const idx = pickedFiles.push(f) - 1;
+      const idx = nextPickId++;
+      pickedFiles.set(idx, f);
       emitSessionEvent("selected_files", {
         handleIndex: String(idx),
         file: JSON.stringify({
@@ -728,6 +740,14 @@ function getByNameImpl(name: string, arg: unknown): unknown {
       log.debug(`getByName ${name} ignored`, arg);
       return "";
   }
+}
+
+export function isSafeCursorUrl(url: string): boolean {
+  return (
+    Boolean(url) &&
+    /^(?:data:image\/(?:png|jpeg|webp|x-icon|gif);base64,|blob:)/i.test(url) &&
+    !/["'()\s\\]/.test(url)
+  );
 }
 
 export async function refreshCodecProbe(): Promise<void> {

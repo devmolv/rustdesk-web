@@ -6,7 +6,7 @@
 //   browse  : FileAction.read_dir -> FileResponse.dir -> `file_dir` event
 // Requests are FileAction; bulk data is FileResponse in BOTH directions.
 import { create } from "@bufbuild/protobuf";
-import { decompress as zstdDecompress } from "fzstd";
+import { decompressBounded } from "./terminal";
 import {
   type FileAction,
   FileActionSchema,
@@ -112,10 +112,18 @@ interface FileSink {
   abort(): Promise<void>;
 }
 
+const MAX_BLOB_BYTES = 256 * 1024 * 1024;
+
 class BlobSink implements FileSink {
   private parts: Uint8Array[] = [];
+  private total = 0;
   constructor(private readonly name: string) {}
   async write(chunk: Uint8Array): Promise<void> {
+    this.total += chunk.length;
+    if (this.total > MAX_BLOB_BYTES) {
+      this.parts = [];
+      throw new Error("Download exceeds browser memory limit (256 MiB)");
+    }
     this.parts.push(chunk);
   }
   async close(): Promise<void> {
@@ -346,7 +354,11 @@ export class FileTransfer {
           return;
         }
         let bytes = data;
-        if (compressed) bytes = zstdDecompress(data);
+        if (compressed) {
+          const out = decompressBounded(data);
+          if (!out) throw new Error("Compressed file block invalid or too large");
+          bytes = out;
+        }
         job.finished += bytes.length;
         const sink = await this.ensureSink(job, fileNum);
         await sink.write(bytes);
